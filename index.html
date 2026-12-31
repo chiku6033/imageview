@@ -1,0 +1,704 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta
+      name="viewport"
+      content="width=device-width, initial-scale=1, viewport-fit=cover"
+    />
+    <meta name="color-scheme" content="light dark" />
+    <meta
+      name="theme-color"
+      content="#f6f5f1"
+      media="(prefers-color-scheme: light)"
+    />
+    <meta
+      name="theme-color"
+      content="#0e1011"
+      media="(prefers-color-scheme: dark)"
+    />
+    <meta
+      name="description"
+      content="Upload your daily plan photo. Stored strictly in your browser for 24 hours and permanently deleted afterward."
+    />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-title" content="Daily Plan" />
+    <meta
+      name="apple-mobile-web-app-status-bar-style"
+      content="black-translucent"
+    />
+
+    <title>Daily Plan</title>
+
+    <link rel="manifest" href="./manifest.json" />
+    <link rel="icon" type="image/svg+xml" href="./icons/icon.svg" />
+    <link rel="apple-touch-icon" href="./icons/apple-touch-icon.png" />
+    <link rel="stylesheet" href="./styles.css" />
+
+    <script>
+      (function () {
+        try {
+          var saved = localStorage.getItem("daily-plan-theme");
+          if (saved === "light" || saved === "dark") {
+            document.documentElement.setAttribute("data-theme", saved);
+          }
+        } catch (_) {}
+      })();
+    </script>
+  </head>
+  <body data-state="checking">
+    <div class="ambient-bg" aria-hidden="true"></div>
+
+    <!-- Floating Top Header -->
+    <header class="topbar" id="topbar">
+      <div class="topbar-group">
+        <div class="brand" aria-label="Daily Plan">
+          <span class="brand-mark" aria-hidden="true">
+            <svg viewBox="0 0 24 24" fill="none">
+              <rect
+                x="4"
+                y="4"
+                width="16"
+                height="16"
+                rx="4.5"
+                stroke="currentColor"
+                stroke-width="2"
+              />
+              <path
+                d="M8.5 10h7M8.5 14h4.5"
+                stroke="currentColor"
+                stroke-width="2"
+                stroke-linecap="round"
+              />
+            </svg>
+          </span>
+          <span class="brand-name">Daily Plan</span>
+        </div>
+      </div>
+
+      <!-- Live 24h Expiry Pill (visible only in active state) -->
+      <div
+        class="expiry-pill"
+        id="expiryPill"
+        data-urgency="normal"
+        role="timer"
+        aria-live="off"
+        title="Time remaining before permanent auto-deletion"
+        hidden
+      >
+        <svg class="expiry-ring" viewBox="0 0 20 20" aria-hidden="true">
+          <circle class="expiry-ring-track" cx="10" cy="10" r="8" />
+          <circle
+            class="expiry-ring-progress"
+            id="expiryRingProgress"
+            cx="10"
+            cy="10"
+            r="8"
+          />
+        </svg>
+        <span class="expiry-text" id="expiryText">24h left</span>
+      </div>
+
+      <div class="topbar-group topbar-actions">
+        <button
+          type="button"
+          class="icon-btn"
+          id="themeToggleBtn"
+          aria-label="Toggle light or dark theme"
+          title="Toggle theme"
+        >
+          <svg
+            class="icon-sun"
+            viewBox="0 0 24 24"
+            fill="none"
+            aria-hidden="true"
+          >
+            <circle
+              cx="12"
+              cy="12"
+              r="4.25"
+              stroke="currentColor"
+              stroke-width="1.8"
+            />
+            <path
+              d="M12 2.75v2.1M12 19.15v2.1M4.75 12H2.65M21.35 12h-2.1M5.46 5.46l1.48 1.48M17.06 17.06l1.48 1.48M18.54 5.46l-1.48 1.48M6.94 17.06l-1.48 1.48"
+              stroke="currentColor"
+              stroke-width="1.8"
+              stroke-linecap="round"
+            />
+          </svg>
+          <svg
+            class="icon-moon"
+            viewBox="0 0 24 24"
+            fill="none"
+            aria-hidden="true"
+          >
+            <path
+              d="M20.2 14.35A8.5 8.5 0 0 1 9.65 3.8a8.5 8.5 0 1 0 10.55 10.55Z"
+              stroke="currentColor"
+              stroke-width="1.8"
+              stroke-linejoin="round"
+            />
+          </svg>
+        </button>
+
+        <button
+          type="button"
+          class="icon-btn"
+          id="infoBtn"
+          aria-label="Plan details and privacy info"
+          aria-haspopup="dialog"
+          aria-expanded="false"
+          aria-controls="infoPopover"
+          title="Info & privacy"
+        >
+          <svg viewBox="0 0 24 24" fill="none" aria-hidden="true">
+            <circle
+              cx="12"
+              cy="12"
+              r="9"
+              stroke="currentColor"
+              stroke-width="1.8"
+            />
+            <path
+              d="M12 11v5.25"
+              stroke="currentColor"
+              stroke-width="1.8"
+              stroke-linecap="round"
+            />
+            <circle cx="12" cy="7.75" r="1.1" fill="currentColor" />
+          </svg>
+        </button>
+      </div>
+    </header>
+
+    <!-- Hidden File Inputs -->
+    <input
+      type="file"
+      id="fileInput"
+      accept="image/*"
+      class="sr-only"
+      aria-label="Choose a daily plan photo"
+    />
+    <input
+      type="file"
+      id="cameraInput"
+      accept="image/*"
+      capture="environment"
+      class="sr-only"
+      aria-label="Take a photo of your daily plan"
+    />
+
+    <!-- Main Workspace -->
+    <main class="main" id="main">
+      <!-- State: Checking Storage -->
+      <section class="checking-view" id="checkingView" aria-label="Loading">
+        <div class="spinner" aria-hidden="true"></div>
+      </section>
+
+      <!-- State: Empty / Upload View -->
+      <section class="empty-view" id="emptyView" hidden>
+        <div class="expired-banner" id="expiredBanner" hidden>
+          <svg viewBox="0 0 24 24" fill="none" aria-hidden="true">
+            <circle
+              cx="12"
+              cy="12"
+              r="9"
+              stroke="currentColor"
+              stroke-width="1.8"
+            />
+            <path
+              d="M12 7.5v5l3 2"
+              stroke="currentColor"
+              stroke-width="1.8"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+            />
+          </svg>
+          <span>Yesterday’s plan expired and was permanently deleted.</span>
+          <button
+            type="button"
+            class="banner-close"
+            id="dismissExpiredBtn"
+            aria-label="Dismiss notice"
+          >
+            <svg viewBox="0 0 24 24" fill="none" aria-hidden="true">
+              <path
+                d="M6.5 6.5 17.5 17.5M17.5 6.5 6.5 17.5"
+                stroke="currentColor"
+                stroke-width="1.8"
+                stroke-linecap="round"
+              />
+            </svg>
+          </button>
+        </div>
+
+        <div class="storage-warning" id="storageWarning" hidden>
+          <svg viewBox="0 0 24 24" fill="none" aria-hidden="true">
+            <path
+              d="M12 4 3 20h18L12 4Z"
+              stroke="currentColor"
+              stroke-width="1.8"
+              stroke-linejoin="round"
+            />
+            <path
+              d="M12 10v4.5M12 17.2v.1"
+              stroke="currentColor"
+              stroke-width="1.9"
+              stroke-linecap="round"
+            />
+          </svg>
+          <span id="storageWarningText">
+            Local browser storage is unavailable in this mode.
+          </span>
+        </div>
+
+        <div
+          class="dropzone"
+          id="dropzone"
+          role="button"
+          tabindex="0"
+          aria-label="Drop your daily plan photo here, paste from clipboard, or press Enter to choose a file"
+        >
+          <div class="dropzone-icon" aria-hidden="true">
+            <svg viewBox="0 0 24 24" fill="none">
+              <path
+                d="M12 15.5V5.5m0 0-4 4m4-4 4 4"
+                stroke="currentColor"
+                stroke-width="1.8"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+              />
+              <path
+                d="M4.75 15.75v1.5A2.75 2.75 0 0 0 7.5 20h9a2.75 2.75 0 0 0 2.75-2.75v-1.5"
+                stroke="currentColor"
+                stroke-width="1.8"
+                stroke-linecap="round"
+              />
+            </svg>
+          </div>
+
+          <h1 class="dropzone-title">Drop today’s plan photo</h1>
+          <p class="dropzone-subtitle">
+            Drag &amp; drop, browse, or paste a screenshot
+            <kbd class="kbd" id="pasteHint">Ctrl+V</kbd>
+          </p>
+
+          <div class="dropzone-actions">
+            <button
+              type="button"
+              class="btn btn-primary"
+              id="choosePhotoBtn"
+            >
+              <svg viewBox="0 0 24 24" fill="none" aria-hidden="true">
+                <rect
+                  x="3.5"
+                  y="5"
+                  width="17"
+                  height="14"
+                  rx="2.5"
+                  stroke="currentColor"
+                  stroke-width="1.8"
+                />
+                <circle cx="9" cy="10" r="1.5" fill="currentColor" />
+                <path
+                  d="m5 16.5 4.2-4.2a1 1 0 0 1 1.4 0l2.8 2.8 2.1-2.1a1 1 0 0 1 1.4 0l2.6 2.6"
+                  stroke="currentColor"
+                  stroke-width="1.8"
+                  stroke-linecap="round"
+                  stroke-linejoin="round"
+                />
+              </svg>
+              <span>Choose Photo</span>
+            </button>
+
+            <button
+              type="button"
+              class="btn btn-secondary"
+              id="takePhotoBtn"
+            >
+              <svg viewBox="0 0 24 24" fill="none" aria-hidden="true">
+                <path
+                  d="M4.5 8.5A2 2 0 0 1 6.5 6.5h2l1.4-2h4.2l1.4 2h2a2 2 0 0 1 2 2v8.5a2 2 0 0 1-2 2h-11a2 2 0 0 1-2-2V8.5Z"
+                  stroke="currentColor"
+                  stroke-width="1.8"
+                  stroke-linejoin="round"
+                />
+                <circle
+                  cx="12"
+                  cy="12.5"
+                  r="3.25"
+                  stroke="currentColor"
+                  stroke-width="1.8"
+                />
+              </svg>
+              <span>Take Photo</span>
+            </button>
+          </div>
+        </div>
+
+        <p class="privacy-footnote">
+          <svg viewBox="0 0 24 24" fill="none" aria-hidden="true">
+            <path
+              d="M12 3.25 5 6.1v5.15c0 4.55 2.98 8.35 7 9.5 4.02-1.15 7-4.95 7-9.5V6.1l-7-2.85Z"
+              stroke="currentColor"
+              stroke-width="1.8"
+              stroke-linejoin="round"
+            />
+            <path
+              d="m9.25 12.1 1.95 1.95 3.8-4.1"
+              stroke="currentColor"
+              stroke-width="1.8"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+            />
+          </svg>
+          <span>
+            Stored only in this browser. Automatically deleted after 24 hours.
+            Nothing is uploaded anywhere.
+          </span>
+        </p>
+      </section>
+
+      <!-- State: Active Plan Viewer -->
+      <section class="viewer-view" id="viewerView" hidden>
+        <div
+          class="viewer-stage"
+          id="viewerStage"
+          aria-label="Daily plan photo viewer. Pinch or scroll to zoom, drag to pan, double-tap to zoom in or reset."
+        >
+          <div class="viewer-transform" id="viewerTransform">
+            <img
+              id="planImage"
+              class="plan-image"
+              alt="Today's daily plan"
+              draggable="false"
+            />
+          </div>
+        </div>
+
+        <!-- Subtle floating exit-fullscreen button -->
+        <button
+          type="button"
+          class="fullscreen-exit-btn"
+          id="exitFullscreenBtn"
+          aria-label="Exit focus mode"
+          title="Exit focus mode (Esc / F)"
+          hidden
+        >
+          <svg viewBox="0 0 24 24" fill="none" aria-hidden="true">
+            <path
+              d="M9 4.5v3a1.5 1.5 0 0 1-1.5 1.5h-3M15 4.5v3A1.5 1.5 0 0 0 16.5 9h3M9 19.5v-3A1.5 1.5 0 0 0 7.5 15h-3M15 19.5v-3a1.5 1.5 0 0 1 1.5-1.5h3"
+              stroke="currentColor"
+              stroke-width="1.8"
+              stroke-linecap="round"
+            />
+          </svg>
+        </button>
+
+        <!-- Floating Bottom Control Dock -->
+        <nav class="dock" id="dock" aria-label="Viewer controls">
+          <div class="dock-group">
+            <button
+              type="button"
+              class="dock-btn"
+              id="zoomOutBtn"
+              aria-label="Zoom out"
+              title="Zoom out (-)"
+            >
+              <svg viewBox="0 0 24 24" fill="none" aria-hidden="true">
+                <path
+                  d="M6.5 12h11"
+                  stroke="currentColor"
+                  stroke-width="1.9"
+                  stroke-linecap="round"
+                />
+              </svg>
+            </button>
+
+            <button
+              type="button"
+              class="zoom-readout"
+              id="zoomResetBtn"
+              aria-label="Reset zoom to fit"
+              title="Reset zoom (0)"
+            >
+              100%
+            </button>
+
+            <button
+              type="button"
+              class="dock-btn"
+              id="zoomInBtn"
+              aria-label="Zoom in"
+              title="Zoom in (+)"
+            >
+              <svg viewBox="0 0 24 24" fill="none" aria-hidden="true">
+                <path
+                  d="M12 6.5v11M6.5 12h11"
+                  stroke="currentColor"
+                  stroke-width="1.9"
+                  stroke-linecap="round"
+                />
+              </svg>
+            </button>
+          </div>
+
+          <span class="dock-divider" aria-hidden="true"></span>
+
+          <div class="dock-group">
+            <button
+              type="button"
+              class="dock-btn"
+              id="rotateBtn"
+              aria-label="Rotate 90 degrees"
+              title="Rotate 90° (R)"
+            >
+              <svg viewBox="0 0 24 24" fill="none" aria-hidden="true">
+                <path
+                  d="M18.5 8.5A7.5 7.5 0 1 0 19.3 14"
+                  stroke="currentColor"
+                  stroke-width="1.8"
+                  stroke-linecap="round"
+                />
+                <path
+                  d="M18.75 4.25v4.5h-4.5"
+                  stroke="currentColor"
+                  stroke-width="1.8"
+                  stroke-linecap="round"
+                  stroke-linejoin="round"
+                />
+              </svg>
+            </button>
+
+            <button
+              type="button"
+              class="dock-btn"
+              id="fullscreenBtn"
+              aria-label="Enter focus mode"
+              title="Focus mode (F)"
+            >
+              <svg viewBox="0 0 24 24" fill="none" aria-hidden="true">
+                <path
+                  d="M4.5 9V6.5a2 2 0 0 1 2-2H9M15 4.5h2.5a2 2 0 0 1 2 2V9M4.5 15v2.5a2 2 0 0 0 2 2H9M15 19.5h2.5a2 2 0 0 0 2-2V15"
+                  stroke="currentColor"
+                  stroke-width="1.8"
+                  stroke-linecap="round"
+                />
+              </svg>
+            </button>
+          </div>
+
+          <span class="dock-divider" aria-hidden="true"></span>
+
+          <div class="dock-group">
+            <button
+              type="button"
+              class="dock-btn dock-btn-labeled"
+              id="replaceBtn"
+              aria-label="Replace photo"
+              title="Replace photo (resets 24h timer)"
+            >
+              <svg viewBox="0 0 24 24" fill="none" aria-hidden="true">
+                <path
+                  d="M4.75 11.25a7.25 7.25 0 0 1 12.6-4.9l1.4 1.4M19.25 12.75a7.25 7.25 0 0 1-12.6 4.9l-1.4-1.4"
+                  stroke="currentColor"
+                  stroke-width="1.8"
+                  stroke-linecap="round"
+                />
+                <path
+                  d="M18.95 4.25v3.6h-3.6M5.05 19.75v-3.6h3.6"
+                  stroke="currentColor"
+                  stroke-width="1.8"
+                  stroke-linecap="round"
+                  stroke-linejoin="round"
+                />
+              </svg>
+              <span class="dock-label">Replace</span>
+            </button>
+
+            <button
+              type="button"
+              class="dock-btn dock-btn-danger"
+              id="deleteBtn"
+              aria-label="Delete photo permanently"
+              aria-haspopup="dialog"
+              aria-expanded="false"
+              aria-controls="deletePopover"
+              title="Delete permanently"
+            >
+              <svg viewBox="0 0 24 24" fill="none" aria-hidden="true">
+                <path
+                  d="M4.75 7h14.5M9.5 7V5.25A1.25 1.25 0 0 1 10.75 4h2.5a1.25 1.25 0 0 1 1.25 1.25V7M7.5 7l.75 11.35A1.75 1.75 0 0 0 10 20h4a1.75 1.75 0 0 0 1.75-1.65L16.5 7"
+                  stroke="currentColor"
+                  stroke-width="1.8"
+                  stroke-linecap="round"
+                  stroke-linejoin="round"
+                />
+              </svg>
+            </button>
+          </div>
+        </nav>
+      </section>
+    </main>
+
+    <!-- Processing Overlay -->
+    <div
+      class="processing-overlay"
+      id="processingOverlay"
+      role="status"
+      aria-live="polite"
+      hidden
+    >
+      <div class="processing-card">
+        <div class="spinner" aria-hidden="true"></div>
+        <span id="processingLabel">Optimizing photo…</span>
+      </div>
+    </div>
+
+    <!-- Full-Viewport Drag Overlay -->
+    <div class="drag-overlay" id="dragOverlay" aria-hidden="true" hidden>
+      <div class="drag-overlay-card">
+        <svg viewBox="0 0 24 24" fill="none">
+          <path
+            d="M12 15.5V5.5m0 0-4 4m4-4 4 4"
+            stroke="currentColor"
+            stroke-width="1.9"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+          />
+          <path
+            d="M4.75 15.75v1.5A2.75 2.75 0 0 0 7.5 20h9a2.75 2.75 0 0 0 2.75-2.75v-1.5"
+            stroke="currentColor"
+            stroke-width="1.9"
+            stroke-linecap="round"
+          />
+        </svg>
+        <p id="dragOverlayText">Release to save today’s plan</p>
+      </div>
+    </div>
+
+    <!-- Delete Confirmation Popover -->
+    <div
+      class="popover delete-popover"
+      id="deletePopover"
+      role="dialog"
+      aria-modal="false"
+      aria-labelledby="deletePopoverTitle"
+      hidden
+    >
+      <p class="popover-title" id="deletePopoverTitle">Delete permanently?</p>
+      <p class="popover-body">
+        Removes today’s plan from this browser immediately. This cannot be
+        undone.
+      </p>
+      <div class="popover-actions">
+        <button type="button" class="btn btn-ghost btn-sm" id="cancelDeleteBtn">
+          Cancel
+        </button>
+        <button
+          type="button"
+          class="btn btn-danger btn-sm"
+          id="confirmDeleteBtn"
+        >
+          Delete
+        </button>
+      </div>
+    </div>
+
+    <!-- Info & Privacy Popover -->
+    <div
+      class="popover info-popover"
+      id="infoPopover"
+      role="dialog"
+      aria-modal="false"
+      aria-labelledby="infoPopoverTitle"
+      hidden
+    >
+      <div class="info-header">
+        <h2 class="popover-title" id="infoPopoverTitle">Plan &amp; Privacy</h2>
+        <button
+          type="button"
+          class="banner-close"
+          id="closeInfoBtn"
+          aria-label="Close info panel"
+        >
+          <svg viewBox="0 0 24 24" fill="none" aria-hidden="true">
+            <path
+              d="M6.5 6.5 17.5 17.5M17.5 6.5 6.5 17.5"
+              stroke="currentColor"
+              stroke-width="1.8"
+              stroke-linecap="round"
+            />
+          </svg>
+        </button>
+      </div>
+
+      <dl class="info-list" id="infoPlanMeta" hidden>
+        <div class="info-row">
+          <dt>Uploaded</dt>
+          <dd id="metaUploaded">—</dd>
+        </div>
+        <div class="info-row">
+          <dt>Deletes at</dt>
+          <dd id="metaExpires">—</dd>
+        </div>
+        <div class="info-row">
+          <dt>Dimensions</dt>
+          <dd id="metaDimensions">—</dd>
+        </div>
+        <div class="info-row">
+          <dt>Stored size</dt>
+          <dd id="metaSize">—</dd>
+        </div>
+        <div class="info-row">
+          <dt>Format</dt>
+          <dd id="metaFormat">—</dd>
+        </div>
+      </dl>
+
+      <div class="info-empty-note" id="infoEmptyNote">
+        No active plan stored. Upload a photo to keep it locally for 24 hours.
+      </div>
+
+      <div class="info-privacy">
+        <p>
+          Stored strictly in this browser’s <strong>IndexedDB</strong>. No
+          servers, tracking, or uploads. Clearing site data removes it early.
+        </p>
+        <div class="info-persist-row" id="persistRow" hidden>
+          <span class="info-persist-label" id="persistStatusLabel">
+            Storage protection: Standard
+          </span>
+          <button
+            type="button"
+            class="link-btn"
+            id="protectStorageBtn"
+          >
+            Protect
+          </button>
+        </div>
+      </div>
+
+      <div class="info-shortcuts" aria-label="Keyboard shortcuts">
+        <div class="shortcut-chip"><kbd>Ctrl+V</kbd> Paste</div>
+        <div class="shortcut-chip"><kbd>+</kbd>/<kbd>-</kbd> Zoom</div>
+        <div class="shortcut-chip"><kbd>0</kbd> Fit</div>
+        <div class="shortcut-chip"><kbd>R</kbd> Rotate</div>
+        <div class="shortcut-chip"><kbd>F</kbd> Focus</div>
+      </div>
+    </div>
+
+    <!-- Subtle Toast Container -->
+    <div
+      class="toast-region"
+      id="toastRegion"
+      role="status"
+      aria-live="polite"
+      aria-atomic="true"
+    ></div>
+
+    <script type="module" src="./js/app.js"></script>
+  </body>
+</html>
